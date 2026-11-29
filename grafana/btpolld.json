@@ -219,7 +219,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "time() - max by (device) (max_over_time(timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"})[2d:1m]))",
+          "expr": "time() - max by (device) (timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"}) or max_over_time(timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"})[2d:1m]))",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false,
@@ -399,7 +399,7 @@
           }
         ]
       },
-      "description": "Last reading: how long since a temperature arrived (a Wave Plus is read every 15 minutes). Battery: SwitchBot only, and only heard at a good signal. Signal: the 15-minute average.",
+      "description": "Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes) (a Wave Plus is read every 15 minutes). Battery: SwitchBot only, and only heard at a good signal. Signal: the 15-minute average.",
       "transformations": [
         {
           "id": "merge",

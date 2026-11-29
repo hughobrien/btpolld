@@ -65,6 +65,11 @@ type Session interface {
 	// for the first indication or notification on it that starts with cmd's
 	// first byte, which it returns whole.
 	Command(ctx context.Context, uuid string, cmd []byte) ([]byte, error)
+	// Subscribe turns on notifications (or indications) from the
+	// characteristic with the given UUID and sends each value that arrives,
+	// in order, until stop is called. Call stop in every case where err is
+	// nil; the channel closes then, or if the bus connection does.
+	Subscribe(ctx context.Context, uuid string) (vals <-chan []byte, stop func(), err error)
 }
 
 // Session connects to the device at mac (as 00:11:22:33:44:55), scanning
@@ -109,53 +114,97 @@ func (s *session) Command(ctx context.Context, uuid string, cmd []byte) ([]byte,
 	if len(cmd) == 0 {
 		return nil, errors.New("empty command")
 	}
-	ch, err := s.char(uuid)
+	vals, stop, err := s.Subscribe(ctx, uuid)
 	if err != nil {
 		return nil, err
 	}
-	c := s.c
-	sigs := make(chan *dbus.Signal, 16)
-	c.conn.Signal(sigs)
-	defer c.conn.RemoveSignal(sigs)
-	match := []dbus.MatchOption{
-		dbus.WithMatchObjectPath(ch),
-		dbus.WithMatchInterface(propsIf),
-		dbus.WithMatchMember("PropertiesChanged"),
-	}
-	if err := c.conn.AddMatchSignalContext(ctx, match...); err != nil {
-		return nil, fmt.Errorf("watch %s: %w", uuid, err)
-	}
-	defer func() {
-		rctx, cancel := context.WithTimeout(context.Background(), disconnectT)
-		defer cancel()
-		_ = c.conn.RemoveMatchSignalContext(rctx, match...)
-	}()
-
-	o := c.conn.Object(service, ch)
-	if err := o.CallWithContext(ctx, charIf+".StartNotify", 0).Err; err != nil {
-		return nil, fmt.Errorf("subscribe %s: %w", uuid, err)
-	}
-	defer func() {
-		sctx, cancel := context.WithTimeout(context.Background(), disconnectT)
-		defer cancel()
-		_ = o.CallWithContext(sctx, charIf+".StopNotify", 0).Err
-	}()
-	if err := o.CallWithContext(ctx, charIf+".WriteValue", 0, cmd, map[string]dbus.Variant{}).Err; err != nil {
+	defer stop()
+	ch, _ := s.char(uuid)
+	if err := s.c.conn.Object(service, ch).CallWithContext(ctx, charIf+".WriteValue", 0, cmd, map[string]dbus.Variant{}).Err; err != nil {
 		return nil, fmt.Errorf("write %s: %w", uuid, err)
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil, fmt.Errorf("no reply on %s: %w", uuid, ctx.Err())
-		case sig, ok := <-sigs:
+		case v, ok := <-vals:
 			if !ok {
 				return nil, errors.New("no reply: bus connection closed")
 			}
-			if v, ok := changedValue(sig, ch); ok && len(v) > 0 && v[0] == cmd[0] {
+			if len(v) > 0 && v[0] == cmd[0] {
 				return v, nil
 			}
 		}
 	}
+}
+
+func (s *session) Subscribe(ctx context.Context, uuid string) (<-chan []byte, func(), error) {
+	ch, err := s.char(uuid)
+	if err != nil {
+		return nil, nil, err
+	}
+	c := s.c
+	sigs := make(chan *dbus.Signal, 256)
+	c.conn.Signal(sigs)
+	match := []dbus.MatchOption{
+		dbus.WithMatchObjectPath(ch),
+		dbus.WithMatchInterface(propsIf),
+		dbus.WithMatchMember("PropertiesChanged"),
+	}
+	o := c.conn.Object(service, ch)
+	var cleanup []func()
+	stop := func() {
+		for i := len(cleanup) - 1; i >= 0; i-- {
+			cleanup[i]()
+		}
+		cleanup = nil
+	}
+	bg := func(f func(context.Context)) func() {
+		return func() {
+			bctx, cancel := context.WithTimeout(context.Background(), disconnectT)
+			defer cancel()
+			f(bctx)
+		}
+	}
+	cleanup = append(cleanup, func() { c.conn.RemoveSignal(sigs) })
+	if err := c.conn.AddMatchSignalContext(ctx, match...); err != nil {
+		stop()
+		return nil, nil, fmt.Errorf("watch %s: %w", uuid, err)
+	}
+	cleanup = append(cleanup, bg(func(bctx context.Context) { _ = c.conn.RemoveMatchSignalContext(bctx, match...) }))
+	if err := o.CallWithContext(ctx, charIf+".StartNotify", 0).Err; err != nil {
+		stop()
+		return nil, nil, fmt.Errorf("subscribe %s: %w", uuid, err)
+	}
+	cleanup = append(cleanup, bg(func(bctx context.Context) { _ = o.CallWithContext(bctx, charIf+".StopNotify", 0).Err }))
+
+	out := make(chan []byte, 256)
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		defer close(out)
+		for {
+			select {
+			case <-done:
+				return
+			case sig, ok := <-sigs:
+				if !ok {
+					return
+				}
+				if v, ok := changedValue(sig, ch); ok {
+					select {
+					case out <- v:
+					case <-done:
+						return
+					}
+				}
+			}
+		}
+	}()
+	// The goroutine stops first, so nothing reads sigs once it is removed.
+	cleanup = append(cleanup, func() { close(done); <-finished })
+	return out, stop, nil
 }
 
 // changedValue is the new Value of the characteristic at ch, if s announces one.

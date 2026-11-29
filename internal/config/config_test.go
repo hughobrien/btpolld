@@ -165,3 +165,56 @@ mac = "aa:bb:cc:00:11:01"
 		t.Error("a section prefix was accepted")
 	}
 }
+
+const readHead = `
+push = ["http://metrics.example:8428"]
+`
+
+func TestRead(t *testing.T) {
+	c, err := Parse([]byte(readHead + `
+[poll]
+read = "history"
+backfill = "48h"
+  [[poll.device]]
+  name = "den"
+  type = "wave-plus"
+  mac = "aa:bb:cc:00:11:01"
+  [[poll.device]]
+  name = "loft"
+  type = "wave-plus"
+  mac = "aa:bb:cc:00:11:02"
+  read = "current"
+  interval = "5m"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Backfill != 48*time.Hour || !c.Waves[0].History || c.Waves[1].History || c.Waves[1].Interval != 5*time.Minute {
+		t.Fatalf("%+v", c)
+	}
+	c, err = Parse([]byte(good))
+	if err != nil || c.Backfill != 0 || c.Waves[0].History {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+}
+
+func TestReadErrors(t *testing.T) {
+	wave := func(extra string) string {
+		return readHead + "[poll]\n  [[poll.device]]\n  name = \"den\"\n  type = \"wave-plus\"\n  mac = \"aa:bb:cc:00:11:01\"\n" + extra
+	}
+	for name, text := range map[string]string{
+		"unknown section read":     readHead + "[poll]\nread = \"sometimes\"\n" + wave("")[len(readHead)+len("[poll]\n"):],
+		"unknown device read":      wave("  read = \"sometimes\"\n"),
+		"interval in history":      wave("  read = \"history\"\n  interval = \"5m\"\n"),
+		"bad backfill":             readHead + "[poll]\nbackfill = \"soon\"\n" + wave("")[len(readHead)+len("[poll]\n"):],
+		"read in broadcast":        readHead + "[broadcast]\nread = \"history\"\n  [[broadcast.device]]\n  name = \"probe\"\n  type = \"switchbot-thermometer\"\n  mac = \"aa:bb:cc:00:11:03\"\n",
+		"device read in broadcast": readHead + "[broadcast]\n  [[broadcast.device]]\n  name = \"probe\"\n  type = \"switchbot-thermometer\"\n  mac = \"aa:bb:cc:00:11:03\"\n  read = \"history\"\n",
+	} {
+		_, err := Parse([]byte(text))
+		if err == nil {
+			t.Errorf("%s: accepted", name)
+			continue
+		}
+		t.Logf("%s: %v", name, err)
+	}
+}

@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"syscall"
+	"time"
 
 	"github.com/hughobrien/btpolld/internal/bluez"
 	"github.com/hughobrien/btpolld/internal/config"
@@ -75,9 +76,15 @@ func run(args []string, getenv func(string) string) error {
 	}
 	defer bt.Close()
 
+	pushers := promwrite.NewPushers(targets, nil)
+	for _, ps := range pushers {
+		// keep history as old as the backfill, which the queue's default would drop
+		ps.Queue.MaxAge = max(ps.Queue.MaxAge, poll.MaxSampleAge(cfg.Backfill))
+	}
 	p := poll.New(poll.Config{Job: cfg.Job, Waves: cfg.Waves, Thermometers: cfg.Thermometers,
-		WaveInterval: cfg.WaveInterval, ThermoInterval: cfg.ThermoInterval},
-		bt, bt, promwrite.NewPushers(targets, nil), log)
+		WaveInterval: cfg.WaveInterval, ThermoInterval: cfg.ThermoInterval, Backfill: cfg.Backfill,
+		Stored: oldestNewest(pushers)},
+		bt, bt, pushers, log)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Info("started", "version", versionString(), "polled", len(cfg.Waves), "broadcasting", len(cfg.Thermometers), "targets", len(targets))
@@ -140,4 +147,22 @@ func targets(urls []string) (promwrite.Targets, error) {
 		ts = append(ts, promwrite.Target{Name: name, URL: s})
 	}
 	return ts, nil
+}
+
+// oldestNewest is poll.Config.Stored over every target: the oldest of their
+// newest samples, so the target furthest behind gets what it lacks.
+func oldestNewest(ps promwrite.Pushers) func(context.Context, string, time.Duration) (time.Time, bool, error) {
+	return func(ctx context.Context, sel string, lookback time.Duration) (time.Time, bool, error) {
+		var out time.Time
+		for _, p := range ps {
+			t, ok, err := p.Client.Newest(ctx, sel, lookback)
+			if err != nil || !ok {
+				return time.Time{}, false, err
+			}
+			if out.IsZero() || t.Before(out) {
+				out = t
+			}
+		}
+		return out, !out.IsZero(), nil
+	}
 }

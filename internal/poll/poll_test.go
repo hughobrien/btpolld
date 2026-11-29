@@ -2,6 +2,7 @@ package poll
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/hughobrien/btpolld/internal/bluez"
 	"github.com/hughobrien/btpolld/internal/promwrite"
+	"github.com/hughobrien/btpolld/internal/wave"
 )
 
 const goodRaw = "01514d7000000000880751c146032e0000001614" // radon 0/0
@@ -22,8 +24,12 @@ type fakeReader struct {
 	mu     sync.Mutex
 	calls  []string
 	script []func() ([]byte, error)
-	cmds   []string
+	cmds   []string // status queries
 	cmdErr error
+
+	records [][]byte    // what every history query sends
+	asked   []int       // hours each history query asked for
+	sub     chan []byte // the history subscription
 }
 
 func (f *fakeReader) Session(_ context.Context, mac string, fn func(bluez.Session) error) error {
@@ -45,16 +51,48 @@ func (s fakeSession) Read(_ context.Context, uuid string) ([]byte, error) {
 	return b, err
 }
 
-// Command answers every status query with an invented 2.95 V reply, unless
-// cmdErr is set.
+func (s fakeSession) Subscribe(_ context.Context, uuid string) (<-chan []byte, func(), error) {
+	f := s.f
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if uuid != wave.History {
+		return nil, nil, fmt.Errorf("subscribe to %s", uuid)
+	}
+	f.sub = make(chan []byte, 1024)
+	return f.sub, func() {}, nil
+}
+
+// Command answers a history query with records, and every other command (a
+// status query) with an invented 2.95 V reply, unless cmdErr is set.
 func (s fakeSession) Command(_ context.Context, uuid string, cmd []byte) ([]byte, error) {
 	f := s.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.cmds = append(f.cmds, fmt.Sprintf("%s %s %x", s.mac, uuid, cmd))
 	if f.cmdErr != nil {
+		if cmd[0] == wave.StatusQuery {
+			f.cmds = append(f.cmds, fmt.Sprintf("%s %s %x", s.mac, uuid, cmd))
+		}
 		return nil, f.cmdErr
 	}
+	if cmd[0] == 0x71 { // series query
+		b := []byte{0x71, 0, 0x54, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+		binary.LittleEndian.PutUint16(b[11:], uint16(len(f.records)))
+		return b, nil
+	}
+	if cmd[0] == 0x01 {
+		hours := int(binary.LittleEndian.Uint16(cmd[5:]))
+		f.asked = append(f.asked, hours)
+		if hours+1 > len(f.records) { // more than it holds
+			return []byte{1, 2}, nil
+		}
+		for _, r := range f.records {
+			f.sub <- r
+		}
+		b := []byte{1, 0, 0, 0, 0, 0}
+		binary.LittleEndian.PutUint32(b[2:], uint32(len(f.records)))
+		return b, nil
+	}
+	f.cmds = append(f.cmds, fmt.Sprintf("%s %s %x", s.mac, uuid, cmd))
 	b := make([]byte, 30)
 	b[0], b[26], b[27] = cmd[0], 0x86, 0x0b
 	return b, nil

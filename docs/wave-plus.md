@@ -30,8 +30,8 @@ every reply in one indication.
 | Command | Reply payload | Verdict |
 |---|---|---|
 | `6d` | 28 bytes, below | **btpolld sends this once a day** |
-| `71 54 00` | `54`, uint32 history series start (Unix time), uint16, uint16, uint16 record count, uint16 | read-only; useful for history |
-| `01 02 00 00 00 hh 00 00 00` | uint32 hours to come; then `hh` history records on `b42e2fc2` | read-only; see History |
+| `71 54 00` | `54`, uint32 history series start (Unix time), uint16, uint16, uint16 record count, uint16 | read-only; **btpolld sends this when a history query is refused** (asked for more hours than held) |
+| `01 02 00 00 00 hh 00 00 00` | uint32 records to come; then that many history records on `b42e2fc2` | **btpolld sends this to fill gaps, or hourly in history mode**; see History |
 | `66 00` | the alert bands: humidity 25/30/60/70 %, radon, VOC 250/2000 ppb, CO2 800/1000 ppm, as bytes and uint16s | read-only; fixed settings |
 | `72 01` and seven zeros | 4 bytes: major, minor, patch, build of the sensor chip's firmware | read-only; BLE firmware 1.3.0 and later |
 | `67 08` | | pulses the ring light: not sent |
@@ -86,5 +86,14 @@ held at least 127 hours.
 
 Checked against 24 hours that btpolld had read every 15 minutes: at every one
 of the 56 reads, temperature, humidity, pressure, CO2, VOC and light were
-exactly the history's value. So the history could fill a gap in what was read,
-at three times the resolution, for as long as the device holds it.
+exactly the history's value. A value read from the current values is the
+sample of the five minutes ending up to five minutes earlier.
+
+btpolld pushes each sample at its own time, under the current values' metric
+names (radon aside: the history's two hourly values are not quite the
+current values' short-term and long-term averages, so radon always comes from
+the current values). With `read = "current"` it asks for history to fill gaps
+(at start, what the receiver lacks of the last `backfill`, from its newest stored sample; after missed polls, the time missed); with
+`read = "history"` it asks once an hour, two minutes after the device
+completes an hour, for everything since the newest sample it pushed. Asking
+for more hours than the device holds is harmless: it sends what it has.

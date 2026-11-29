@@ -13,8 +13,18 @@ job = "btpolld"
 # Devices we connect to: read the current values, disconnect. A connection
 # costs the device's battery and fails now and then (it is retried), so poll
 # no faster than the device updates.
+#
+# A Wave Plus also keeps days of five-minute history. With read = "current"
+# (the default) btpolld fills gaps from it: at start, what the receiver lacks
+# of the last `backfill` (it is asked for its newest sample), and after missed
+# polls, the time missed. With read = "history" it reads the
+# history instead, once an hour as the device completes the hour: every
+# five-minute sample, from one connection an hour, but up to an hour late
+# (radon still comes from the current values). `interval` does nothing then.
 [poll]
 interval = "15m"                # default for every device in this section
+read = "current"                # or "history"; a device may set its own
+backfill = "24h"                # the most history fetched at start (Go units: "144h", not "6d")
 
   [[poll.device]]
   name = "den"                  # becomes the `device` label

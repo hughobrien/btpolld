@@ -62,7 +62,16 @@ type Config struct {
 	// file gave none, which poll replaces with its own.
 	WaveInterval   time.Duration
 	ThermoInterval time.Duration
+	// Backfill is how far back a Wave Plus's history is fetched at start; zero
+	// if the file gave none.
+	Backfill time.Duration
 }
+
+// How a Wave Plus is read ([poll] read, or a device's own).
+const (
+	ReadCurrent = "current" // the current values every interval; history only to fill gaps (the default)
+	ReadHistory = "history" // the history once an hour, after the device completes the hour
+)
 
 type file struct {
 	Push      []string          `toml:"push"`
@@ -79,6 +88,8 @@ type family struct {
 
 type section struct {
 	Interval string   `toml:"interval"`
+	Read     string   `toml:"read"`     // [poll] only
+	Backfill string   `toml:"backfill"` // [poll] only
 	Device   []device `toml:"device"`
 }
 
@@ -87,6 +98,7 @@ type device struct {
 	Type     string            `toml:"type"`
 	MAC      string            `toml:"mac"`
 	Interval string            `toml:"interval"`
+	Read     string            `toml:"read"` // [poll] only
 	Labels   map[string]string `toml:"labels"`
 }
 
@@ -135,6 +147,15 @@ func Parse(b []byte) (Config, error) {
 	if c.ThermoInterval, err = duration("broadcast.interval", f.Broadcast.Interval); err != nil {
 		return Config{}, err
 	}
+	if c.Backfill, err = duration("poll.backfill", f.Poll.Backfill); err != nil {
+		return Config{}, err
+	}
+	if f.Broadcast.Read != "" || f.Broadcast.Backfill != "" {
+		return Config{}, errors.New("config: read and backfill belong in [poll]")
+	}
+	if err := checkRead("poll.read", f.Poll.Read); err != nil {
+		return Config{}, err
+	}
 	prefixes := map[string]string{}
 	for typ, fam := range f.Family {
 		if typ != WavePlus && typ != Thermometer {
@@ -170,13 +191,27 @@ func Parse(b []byte) (Config, error) {
 			if err != nil {
 				return nil, err
 			}
+			mode := f.Poll.Read
+			if d.Read != "" {
+				if want != WavePlus {
+					return nil, fmt.Errorf("config: %s: read is only for a %s", at, WavePlus)
+				}
+				if err := checkRead(at+".read", d.Read); err != nil {
+					return nil, err
+				}
+				mode = d.Read
+			}
+			history := want == WavePlus && mode == ReadHistory
+			if history && iv > 0 {
+				return nil, fmt.Errorf("config: %s: interval does nothing with read = %q (the history is read as each hour completes)", at, ReadHistory)
+			}
 			for k := range d.Labels {
 				if !labelName.MatchString(k) || strings.HasPrefix(k, "__") || k == "job" || k == "device" {
 					return nil, fmt.Errorf("config: %s: labels cannot use the name %q (letters, digits and _; not job, device or __*)", at, k)
 				}
 			}
 			names[d.Name], macs[mac] = true, true
-			out = append(out, poll.Device{Name: d.Name, MAC: mac, Interval: iv, Prefix: prefixes[want], Labels: d.Labels})
+			out = append(out, poll.Device{Name: d.Name, MAC: mac, Interval: iv, History: history, Prefix: prefixes[want], Labels: d.Labels})
 		}
 		return out, nil
 	}
@@ -190,6 +225,14 @@ func Parse(b []byte) (Config, error) {
 		return Config{}, errors.New("config: no devices")
 	}
 	return c, nil
+}
+
+// checkRead accepts an empty read (the default) or a known one.
+func checkRead(key, v string) error {
+	if v == "" || v == ReadCurrent || v == ReadHistory {
+		return nil
+	}
+	return fmt.Errorf("config: %s must be %q or %q", key, ReadCurrent, ReadHistory)
 }
 
 // duration reads an optional positive duration such as "90s" or "15m".

@@ -606,7 +606,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "airthings_temperature_celsius",
-          "legendFormat": "{{device}} (indoor)"
+          "legendFormat": "{{device}}"
         }
       ],
       "fieldConfig": {
@@ -654,7 +654,7 @@
           "sort": "desc"
         }
       },
-      "description": "Thermometers labelled kind=\"outside\", against the Wave Plus indoors. Dashed line: 0 °C."
+      "description": "Thermometers labelled kind=\"outside\", against the Wave Plus. Dashed line: 0 °C."
     },
     {
       "id": 7,
@@ -687,7 +687,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "airthings_humidity_percent",
-          "legendFormat": "{{device}} (indoor)"
+          "legendFormat": "{{device}}"
         }
       ],
       "fieldConfig": {

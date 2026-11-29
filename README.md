@@ -13,7 +13,7 @@ they are read.
 
 | `type` | Device | Section | How |
 |---|---|---|---|
-| `wave-plus` | Airthings Wave Plus | `[poll]` | connect, read the current values, disconnect, every 15 minutes |
+| `wave-plus` | Airthings Wave Plus | `[poll]` | connect, read the current values, disconnect, every 15 minutes; once a day also ask for its status (the battery) |
 | `switchbot-thermometer` | SwitchBot thermometer | `[broadcast]` | listen for its advertisements (no connection); forward every advertisement heard as samples, pushed every minute |
 
 A device has to be polled when its advertisements do not carry its values (the
@@ -25,6 +25,7 @@ airthings_co2_ppm airthings_voc_ppb airthings_temperature_celsius
 airthings_humidity_percent airthings_pressure_hpa airthings_light
 airthings_radon_short_term_bq_m3 airthings_radon_long_term_bq_m3   (absent until the device has one)
 airthings_rssi_dbm                (signal strength at the host, from its advertisements)
+airthings_battery_volts           (once a day)
 
 switchbot_temperature_celsius switchbot_humidity_percent
 switchbot_dew_point_celsius switchbot_absolute_humidity_g_m3 switchbot_vapor_pressure_deficit_kpa   (computed)
@@ -204,8 +205,10 @@ reports); the Pi heard them at -64 and -74 dBm, about 20 dB better.
 percent, light, one unused byte, then little-endian uint16: radon short-term,
 radon long-term, temperature in hundredths of a degree, pressure in fiftieths
 of a hPa, CO2, VOC and two unused. Radon above 16383 means none yet. The device
-only updates every few minutes and its history can't be read (see
-`PRIOR_ART.md`).
+only updates every few minutes. Once a day btpolld writes the status query
+`6d` to the command characteristic `b42e2d06-ade7-11e4-89d3-123b93f75cba` and
+takes the battery from the reply; the device also keeps days of 5-minute
+history. Both are in `docs/wave-plus.md`.
 
 **SwitchBot thermometer**: manufacturer data (company 0x0969) is the six
 address bytes, two status bytes, then temperature tenths (low four bits),

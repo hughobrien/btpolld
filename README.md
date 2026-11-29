@@ -99,6 +99,7 @@ interval = "1m"
   [[broadcast.device]]
   name = "probe"
   type = "switchbot-thermometer"
+  labels = { kind = "fridge" }  # the dashboard's chart: fridge, freezer, outside
   mac  = "AA:BB:CC:00:11:03"
 
 # Metric names start with a prefix per device type. These are the defaults, so
@@ -165,9 +166,9 @@ WantedBy=multi-user.target
 ```
 
 `nix run .#build-pi` makes a static binary for a Raspberry Pi Zero (armv6).
-`grafana/btpolld.json` is an importable dashboard. It sorts thermometers by
-name: one whose name contains `fridge`, `freezer` or `outside` goes on that
-chart (`kitchen-fridge`, `chest-freezer`, ...).
+`grafana/btpolld.json` is an importable dashboard. It sorts thermometers by a
+`kind` label: give each one `labels = { kind = "fridge" }` (or `"freezer"`,
+`"outside"`) in the config to put it on that chart.
 
 ## Example: a Pi as a remote collector
 

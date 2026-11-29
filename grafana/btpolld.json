@@ -62,7 +62,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(switchbot_temperature_celsius{device=~\".*fridge.*\"}[15m])",
+          "expr": "last_over_time(switchbot_temperature_celsius{kind=\"fridge\"}[15m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -73,7 +73,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(switchbot_temperature_celsius{device=~\".*freezer.*\"}[15m])",
+          "expr": "last_over_time(switchbot_temperature_celsius{kind=\"freezer\"}[15m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -84,7 +84,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(switchbot_temperature_celsius{device=~\".*outside.*\"}[15m])",
+          "expr": "last_over_time(switchbot_temperature_celsius{kind=\"outside\"}[15m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -95,7 +95,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(switchbot_temperature_celsius{device!~\".*(fridge|freezer|outside).*\"}[15m])",
+          "expr": "last_over_time(switchbot_temperature_celsius{kind!~\"fridge|freezer|outside\"}[15m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -196,7 +196,7 @@
         "justifyMode": "center",
         "orientation": "auto"
       },
-      "description": "One tile per thermometer, from the last 15 minutes: a thermometer that has gone quiet drops off. Colours by device name: *fridge* green 0-5 °C, *freezer* green at -15 °C or below."
+      "description": "One tile per thermometer, from the last 15 minutes: a thermometer that has gone quiet drops off. Colours by the kind label: fridge green 0-5 °C, freezer green at -15 °C or below."
     },
     {
       "id": 3,
@@ -399,7 +399,7 @@
           }
         ]
       },
-      "description": "Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes) (a Wave Plus is read every 15 minutes). Battery: SwitchBot only, and only heard at a good signal. Signal: the 15-minute average.",
+      "description": "Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes; a Wave Plus is read every 15 minutes). Battery: SwitchBot only, and only heard at a good signal. Signal: the 15-minute average.",
       "transformations": [
         {
           "id": "merge",
@@ -448,7 +448,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "switchbot_temperature_celsius{device=~\".*fridge.*\"}",
+          "expr": "switchbot_temperature_celsius{kind=\"fridge\"}",
           "legendFormat": "{{device}}"
         }
       ],
@@ -501,7 +501,7 @@
           "sort": "desc"
         }
       },
-      "description": "Thermometers whose name contains \"fridge\". Dashed lines: 0 and 5 °C, the safe band. Short spikes are the door opening."
+      "description": "Thermometers labelled kind=\"fridge\". Dashed lines: 0 and 5 °C, the safe band. Short spikes are the door opening."
     },
     {
       "id": 5,
@@ -524,7 +524,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "switchbot_temperature_celsius{device=~\".*freezer.*\"}",
+          "expr": "switchbot_temperature_celsius{kind=\"freezer\"}",
           "legendFormat": "{{device}}"
         }
       ],
@@ -573,7 +573,7 @@
           "sort": "desc"
         }
       },
-      "description": "Thermometers whose name contains \"freezer\". Dashed line: -18 °C."
+      "description": "Thermometers labelled kind=\"freezer\". Dashed line: -18 °C."
     },
     {
       "id": 6,
@@ -596,7 +596,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "switchbot_temperature_celsius{device=~\".*outside.*\"}",
+          "expr": "switchbot_temperature_celsius{kind=\"outside\"}",
           "legendFormat": "{{device}}"
         },
         {
@@ -654,7 +654,7 @@
           "sort": "desc"
         }
       },
-      "description": "Thermometers whose name contains \"outside\", against the Wave Plus indoors. Dashed line: 0 °C."
+      "description": "Thermometers labelled kind=\"outside\", against the Wave Plus indoors. Dashed line: 0 °C."
     },
     {
       "id": 7,

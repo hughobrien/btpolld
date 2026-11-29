@@ -167,9 +167,12 @@ WantedBy=multi-user.target
 ```
 
 `nix run .#build-pi` makes a static binary for a Raspberry Pi Zero (armv6).
-`grafana/btpolld.json` is an importable dashboard. It sorts thermometers by a
-`kind` label: give each one `labels = { kind = "fridge" }` (or `"freezer"`,
-`"outside"`) in the config to put it on that chart.
+`grafana/btpolld.json` is an importable dashboard: Indoor, Outdoor, Fridges and
+Freezers temperature charts, a table of every sensor now (temperature, time
+since its last reading, battery, signal), humidity, the Wave Plus's air quality
+and, folded away, signal strength. It sorts thermometers by a `kind` label:
+give each one `labels = { kind = "fridge" }` (or `"freezer"`, `"outside"`) in
+the config to put it on that chart; one without goes on Indoor.
 
 ## Example: a Pi as a remote collector
 

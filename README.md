@@ -13,7 +13,7 @@ they are read.
 
 | `type` | Device | Section | How |
 |---|---|---|---|
-| `wave-plus` | Airthings Wave Plus | `[poll]` | connect, read the current values, disconnect, every 15 minutes; once a day also ask for its status (the battery) |
+| `wave-plus` | Airthings Wave Plus | `[poll]` | connect, read the current values, disconnect, every 15 minutes (or its history, once an hour); fill gaps from its history; once a day also ask for its status (the battery) |
 | `switchbot-thermometer` | SwitchBot thermometer | `[broadcast]` | listen for its advertisements (no connection); forward every advertisement heard as samples, pushed every minute |
 
 A device has to be polled when its advertisements do not carry its values (the
@@ -74,8 +74,18 @@ job = "btpolld"
 # Devices we connect to: read the current values, disconnect. A connection
 # costs the device's battery and fails now and then (it is retried), so poll
 # no faster than the device updates.
+#
+# A Wave Plus also keeps days of five-minute history. With read = "current"
+# (the default) btpolld fills gaps from it: at start, what the receiver lacks
+# of the last `backfill` (it is asked for its newest sample), and after missed
+# polls, the time missed. With read = "history" it reads the
+# history instead, once an hour as the device completes the hour: every
+# five-minute sample, from one connection an hour, but up to an hour late
+# (radon still comes from the current values). `interval` does nothing then.
 [poll]
 interval = "15m"                # default for every device in this section
+read = "current"                # or "history"; a device may set its own
+backfill = "24h"                # the most history fetched at start (Go units: "144h", not "6d")
 
   [[poll.device]]
   name = "den"                  # becomes the `device` label
@@ -210,8 +220,10 @@ radon long-term, temperature in hundredths of a degree, pressure in fiftieths
 of a hPa, CO2, VOC and two unused. Radon above 16383 means none yet. The device
 only updates every few minutes. Once a day btpolld writes the status query
 `6d` to the command characteristic `b42e2d06-ade7-11e4-89d3-123b93f75cba` and
-takes the battery from the reply; the device also keeps days of 5-minute
-history. Both are in `docs/wave-plus.md`.
+takes the battery from the reply. The device also keeps days of five-minute
+history, one record per hour, sent on request as notifications from
+`b42e2fc2-ade7-11e4-89d3-123b93f75cba`; btpolld fills gaps from it, or reads
+it instead of the current values. Both are in `docs/wave-plus.md`.
 
 **SwitchBot thermometer**: manufacturer data (company 0x0969) is the six
 address bytes, two status bytes, then temperature tenths (low four bits),

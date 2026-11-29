@@ -615,7 +615,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (device) (last_over_time(switchbot_temperature_celsius[15m]) or last_over_time(airthings_temperature_celsius[45m]))",
+          "expr": "max by (device) (last_over_time(switchbot_temperature_celsius[15m]) or last_over_time(airthings_temperature_celsius[90m]))",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false,
@@ -710,11 +710,11 @@
                     },
                     {
                       "color": "orange",
-                      "value": 1200
+                      "value": 4500
                     },
                     {
                       "color": "red",
-                      "value": 3600
+                      "value": 7200
                     }
                   ]
                 }
@@ -824,7 +824,7 @@
         ]
       },
       "transparent": true,
-      "description": "Temperature: the latest, blank once a sensor has been quiet for 15 minutes (45 for a Wave Plus). Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes; a Wave Plus is read every 15 minutes). Battery: a SwitchBot's own percentage, only heard at a good signal; a Wave Plus's from its voltage, read once a day (2.2 V empty, 3.0 V and above full). Signal: the 15-minute average.",
+      "description": "Temperature: the latest, blank once a sensor has been quiet for 15 minutes (90 for a Wave Plus). Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes; a Wave Plus read for its history arrives an hour at a time, so up to about 65 minutes behind). Battery: a SwitchBot's own percentage, only heard at a good signal; a Wave Plus's from its voltage, read once a day (2.2 V empty, 3.0 V and above full). Signal: the 15-minute average.",
       "transformations": [
         {
           "id": "merge",
@@ -1033,7 +1033,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(airthings_co2_ppm[45m])",
+          "expr": "last_over_time(airthings_co2_ppm[90m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -1108,7 +1108,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(airthings_voc_ppb[45m])",
+          "expr": "last_over_time(airthings_voc_ppb[90m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -1179,7 +1179,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(airthings_radon_long_term_bq_m3[45m])",
+          "expr": "last_over_time(airthings_radon_long_term_bq_m3[90m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -1250,7 +1250,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(airthings_temperature_celsius[45m])",
+          "expr": "last_over_time(airthings_temperature_celsius[90m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -1313,7 +1313,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(airthings_humidity_percent[45m])",
+          "expr": "last_over_time(airthings_humidity_percent[90m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false
@@ -1376,7 +1376,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(airthings_pressure_hpa[45m])",
+          "expr": "last_over_time(airthings_pressure_hpa[90m])",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false

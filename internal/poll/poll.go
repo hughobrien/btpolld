@@ -49,6 +49,7 @@ type Device struct {
 	Name     string // the device label; defaults to the address
 	MAC      string
 	Interval time.Duration     // zero takes the Config default for its kind
+	History  bool              // a Wave Plus read from its history once an hour, not from its current values
 	Prefix   string            // replaces the family's metric name prefix (airthings, switchbot); empty keeps it
 	Labels   map[string]string // extra labels on every series of this device
 }
@@ -62,12 +63,30 @@ type Config struct {
 
 	WaveInterval   time.Duration // default for how often to read a Wave Plus (15m)
 	StatusInterval time.Duration // how often to ask a Wave Plus for its status, the battery (24h)
+	Backfill       time.Duration // how far back a Wave Plus's history is fetched at start (24h)
 	ThermoInterval time.Duration // default for how often to push what a thermometer's advertisements have become (1m)
 	Attempts       int           // reads tried per Wave Plus per poll (3)
 	Timeout        time.Duration // bound on one read, scanning and connecting included (45s)
 	RetryDelay     time.Duration // pause between attempts, and before listening again (5s)
 	FlushTimeout   time.Duration // bound on one write to a target (10s)
 	DeadAfter      time.Duration // with a broadcast device, the scan is dead when nothing listened to is heard for this long (3m)
+
+	// Stored, if set, gives the newest sample the receiver holds of the series
+	// selector matches, looking back over lookback: a Wave Plus's history
+	// starts there rather than a whole Backfill back.
+	Stored func(ctx context.Context, selector string, lookback time.Duration) (t time.Time, ok bool, err error)
+}
+
+// DefaultBackfill is Config.Backfill's default.
+const DefaultBackfill = 24 * time.Hour
+
+// MaxSampleAge is the age of the oldest sample a Poller with this backfill
+// pushes, history included: a push queue must keep samples this old.
+func MaxSampleAge(backfill time.Duration) time.Duration {
+	if backfill <= 0 {
+		backfill = DefaultBackfill
+	}
+	return backfill + time.Hour
 }
 
 // ErrScanDead is what Run returns when nothing has been heard for
@@ -82,6 +101,10 @@ var ErrScanDead = errors.New("scan dead: nothing heard")
 // Zero W while advertisements still arrived; restarting bluetoothd cures it,
 // as for ErrScanDead.
 var ErrBluezStuck = errors.New("bluetoothd stuck: not answering")
+
+// historyRetry is how soon a history-mode Wave Plus is tried again after a
+// poll failed.
+const historyRetry = 10 * time.Minute
 
 // statusTimeout bounds the status query; the device answers in well under a
 // second.
@@ -109,6 +132,7 @@ type Poller struct {
 	stop     context.CancelCauseFunc // ends Run with a cause
 	stuck    int                     // reads in a row bluetoothd did not answer; under readMu
 	statusAt map[string]time.Time    // when each Wave Plus last answered StatusQuery; under readMu
+	hist     map[string]*histState   // per Wave Plus, what its history is still wanted for; under readMu
 }
 
 // New returns a Poller; call Run to start it.
@@ -120,6 +144,7 @@ func New(cfg Config, rd Reader, ln Listener, sink Sink, log *slog.Logger) *Polle
 	}
 	def(&cfg.WaveInterval, 15*time.Minute)
 	def(&cfg.StatusInterval, 24*time.Hour)
+	def(&cfg.Backfill, DefaultBackfill)
 	def(&cfg.ThermoInterval, time.Minute)
 	def(&cfg.Timeout, 45*time.Second)
 	def(&cfg.RetryDelay, 5*time.Second)
@@ -138,7 +163,7 @@ func New(cfg Config, rd Reader, ln Listener, sink Sink, log *slog.Logger) *Polle
 		return ds
 	}
 	cfg.Waves, cfg.Thermometers = name(cfg.Waves), name(cfg.Thermometers)
-	return &Poller{cfg: cfg, rd: rd, ln: ln, sink: sink, log: log, now: time.Now, sleep: sleepCtx, stop: func(error) {}, statusAt: map[string]time.Time{}}
+	return &Poller{cfg: cfg, rd: rd, ln: ln, sink: sink, log: log, now: time.Now, sleep: sleepCtx, stop: func(error) {}, statusAt: map[string]time.Time{}, hist: map[string]*histState{}}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) {
@@ -219,18 +244,19 @@ func (p *Poller) runWaves(ctx context.Context) {
 		go func() { defer wg.Done(); p.listenWave(ctx, d) }()
 		go func() {
 			defer wg.Done()
-			t := time.NewTicker(p.every(d, p.cfg.WaveInterval))
-			defer t.Stop()
 			for {
-				p.pollWave(ctx, d)
+				start := p.now()
+				wait := p.pollWave(ctx, d)
 				if ctx.Err() != nil {
 					return
 				}
 				p.flush(ctx)
-				select {
-				case <-ctx.Done():
+				if wait <= 0 { // the interval, counted from the start of this poll
+					wait = p.every(d, p.cfg.WaveInterval) - p.now().Sub(start)
+				}
+				p.sleep(ctx, wait)
+				if ctx.Err() != nil {
 					return
-				case <-t.C:
 				}
 			}
 		}()
@@ -256,46 +282,57 @@ func (p *Poller) PollWaves(ctx context.Context) {
 	p.flush(ctx)
 }
 
-func (p *Poller) pollWave(ctx context.Context, d Device) {
+// pollWave reads a Wave Plus (with retries), and returns how long to wait
+// before the next poll: zero for its interval.
+func (p *Poller) pollWave(ctx context.Context, d Device) time.Duration {
 	p.readMu.Lock()
 	defer p.readMu.Unlock()
 	var (
-		r   wave.Reading
-		st  *wave.Status
+		res waveResult
 		err error
 	)
+	p.seed(ctx, d)
 	at, asked := p.statusAt[d.MAC]
 	askStatus := !asked || p.now().Sub(at) >= p.cfg.StatusInterval
 	for attempt := 1; attempt <= p.cfg.Attempts; attempt++ {
-		r, st, err = p.readWave(ctx, d, askStatus)
+		res, err = p.readWave(ctx, d, askStatus)
 		if err == nil {
 			break
 		}
 		if ctx.Err() != nil {
-			return
+			return 0
 		}
 		p.log.Warn("read failed", "device", d.Name, "attempt", attempt, "err", err)
 		if p.noteStuck(err) {
-			return
+			return 0
 		}
 		if attempt < p.cfg.Attempts {
 			p.sleep(ctx, p.cfg.RetryDelay)
 			if ctx.Err() != nil {
-				return
+				return 0
 			}
 		}
 	}
 	if err != nil {
-		return
+		if d.History {
+			return historyRetry
+		}
+		return 0
 	}
 	p.stuck = 0
-	p.add(d, wave.Prefix, p.now(), r.Metrics())
-	p.log.Info("read", "device", d.Name)
-	if st != nil {
-		p.statusAt[d.MAC] = p.now()
-		p.add(d, wave.Prefix, p.now(), st.Metrics())
-		p.log.Info("status", "device", d.Name, "battery_volts", st.BatteryVolts)
+	now := p.now()
+	if d.History {
+		p.add(d, wave.Prefix, now, res.r.RadonMetrics())
+	} else {
+		p.add(d, wave.Prefix, now, res.r.Metrics())
 	}
+	p.log.Info("read", "device", d.Name)
+	if res.st != nil {
+		p.statusAt[d.MAC] = now
+		p.add(d, wave.Prefix, now, res.st.Metrics())
+		p.log.Info("status", "device", d.Name, "battery_volts", res.st.BatteryVolts)
+	}
+	return p.takeHistory(d, res, now)
 }
 
 // noteStuck counts reads in a row that bluetoothd left unanswered and, at
@@ -316,27 +353,41 @@ func (p *Poller) noteStuck(err error) bool {
 	return true
 }
 
-// readWave reads a Wave Plus's current values and, if askStatus, asks it for
-// its status on the same connection (a second connection straight after the
-// first is refused). A status that fails is logged and left nil; it does not
-// fail the read.
-func (p *Poller) readWave(ctx context.Context, d Device, askStatus bool) (r wave.Reading, st *wave.Status, err error) {
-	ctx, cancel := context.WithTimeout(ctx, p.cfg.Timeout)
+// waveResult is what one connection to a Wave Plus got.
+type waveResult struct {
+	r       wave.Reading
+	st      *wave.Status  // nil unless asked for and answered
+	asked   bool          // the history was asked for
+	samples []wave.Sample // what the history sent, oldest first
+	histErr error         // why the history stopped short, if it did
+}
+
+// readWave reads a Wave Plus's current values and, on the same connection (a
+// second connection straight after the first is refused), asks for its status
+// if askStatus and fetches its history if it is wanted. A status or history
+// that fails is logged and left out; it does not fail the read.
+func (p *Poller) readWave(ctx context.Context, d Device, askStatus bool) (res waveResult, err error) {
+	hours := p.historyHours(d, p.now())
+	ctx, cancel := context.WithTimeout(ctx, p.cfg.Timeout+time.Duration(hours)*historyPerHour)
 	defer cancel()
 	err = p.rd.Session(ctx, d.MAC, func(s bluez.Session) error {
 		raw, err := s.Read(ctx, wave.CurrentValues)
 		if err != nil {
 			return err
 		}
-		if r, err = wave.Parse(raw); err != nil {
+		if res.r, err = wave.Parse(raw); err != nil {
 			return fmt.Errorf("decode: %w", err)
 		}
 		if askStatus {
-			st = p.status(ctx, s, d)
+			res.st = p.status(ctx, s, d)
+		}
+		if hours > 0 {
+			res.asked = true
+			res.samples, res.histErr = fetchHistory(ctx, s, hours)
 		}
 		return nil
 	})
-	return r, st, err
+	return res, err
 }
 
 // status asks a Wave Plus for its status, once; nil if that failed.

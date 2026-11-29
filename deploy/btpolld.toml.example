@@ -39,6 +39,7 @@ interval = "1m"
   [[broadcast.device]]
   name = "probe"
   type = "switchbot-thermometer"
+  labels = { kind = "fridge" }  # the dashboard's chart: fridge, freezer, outside
   mac  = "AA:BB:CC:00:11:03"
 
 # Metric names start with a prefix per device type. These are the defaults, so

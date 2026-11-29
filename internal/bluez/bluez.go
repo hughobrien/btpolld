@@ -1,6 +1,7 @@
-// Package bluez reads a GATT characteristic from a BLE device through BlueZ,
-// over the system D-Bus: find the device (scanning if BlueZ has not seen it),
-// connect, read, disconnect.
+// Package bluez talks to BLE devices through BlueZ, over the system D-Bus:
+// read a GATT characteristic or send a command to one (find the device,
+// scanning if BlueZ has not seen it, connect, read or write, disconnect), and
+// listen to advertisements.
 package bluez
 
 import (
@@ -19,6 +20,7 @@ const (
 	deviceIf    = "org.bluez.Device1"
 	charIf      = "org.bluez.GattCharacteristic1"
 	objManager  = "org.freedesktop.DBus.ObjectManager"
+	propsIf     = "org.freedesktop.DBus.Properties"
 	pollEvery   = 250 * time.Millisecond
 	disconnectT = 5 * time.Second
 )
@@ -55,40 +57,156 @@ func (c *Client) managed(ctx context.Context) (objects, error) {
 	return o, err
 }
 
-// Read connects to the device at mac (as 00:11:22:33:44:55), reads the
-// characteristic with the given UUID and disconnects. ctx bounds the whole
-// exchange, scanning included.
-func (c *Client) Read(ctx context.Context, mac, uuid string) (val []byte, err error) {
+// Session is one connection to a device.
+type Session interface {
+	// Read reads the characteristic with the given UUID.
+	Read(ctx context.Context, uuid string) ([]byte, error)
+	// Command writes cmd to the characteristic with the given UUID and waits
+	// for the first indication or notification on it that starts with cmd's
+	// first byte, which it returns whole.
+	Command(ctx context.Context, uuid string, cmd []byte) ([]byte, error)
+}
+
+// Session connects to the device at mac (as 00:11:22:33:44:55), scanning
+// first if BlueZ does not know it, calls fn and disconnects. ctx bounds the
+// connecting; fn's calls take their own.
+func (c *Client) Session(ctx context.Context, mac string, fn func(Session) error) error {
+	s, done, err := c.open(ctx, mac)
+	defer done()
+	if err != nil {
+		return err
+	}
+	return fn(s)
+}
+
+type session struct {
+	c    *Client
+	dev  dbus.ObjectPath
+	objs objects
+}
+
+func (s *session) char(uuid string) (dbus.ObjectPath, error) {
+	ch, ok := findCharacteristic(s.objs, s.dev, uuid)
+	if !ok {
+		return "", fmt.Errorf("device has no characteristic %s", uuid)
+	}
+	return ch, nil
+}
+
+func (s *session) Read(ctx context.Context, uuid string) (val []byte, err error) {
+	ch, err := s.char(uuid)
+	if err != nil {
+		return nil, err
+	}
+	err = s.c.conn.Object(service, ch).CallWithContext(ctx, charIf+".ReadValue", 0, map[string]dbus.Variant{}).Store(&val)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", uuid, err)
+	}
+	return val, nil
+}
+
+func (s *session) Command(ctx context.Context, uuid string, cmd []byte) ([]byte, error) {
+	if len(cmd) == 0 {
+		return nil, errors.New("empty command")
+	}
+	ch, err := s.char(uuid)
+	if err != nil {
+		return nil, err
+	}
+	c := s.c
+	sigs := make(chan *dbus.Signal, 16)
+	c.conn.Signal(sigs)
+	defer c.conn.RemoveSignal(sigs)
+	match := []dbus.MatchOption{
+		dbus.WithMatchObjectPath(ch),
+		dbus.WithMatchInterface(propsIf),
+		dbus.WithMatchMember("PropertiesChanged"),
+	}
+	if err := c.conn.AddMatchSignalContext(ctx, match...); err != nil {
+		return nil, fmt.Errorf("watch %s: %w", uuid, err)
+	}
+	defer func() {
+		rctx, cancel := context.WithTimeout(context.Background(), disconnectT)
+		defer cancel()
+		_ = c.conn.RemoveMatchSignalContext(rctx, match...)
+	}()
+
+	o := c.conn.Object(service, ch)
+	if err := o.CallWithContext(ctx, charIf+".StartNotify", 0).Err; err != nil {
+		return nil, fmt.Errorf("subscribe %s: %w", uuid, err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), disconnectT)
+		defer cancel()
+		_ = o.CallWithContext(sctx, charIf+".StopNotify", 0).Err
+	}()
+	if err := o.CallWithContext(ctx, charIf+".WriteValue", 0, cmd, map[string]dbus.Variant{}).Err; err != nil {
+		return nil, fmt.Errorf("write %s: %w", uuid, err)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("no reply on %s: %w", uuid, ctx.Err())
+		case sig, ok := <-sigs:
+			if !ok {
+				return nil, errors.New("no reply: bus connection closed")
+			}
+			if v, ok := changedValue(sig, ch); ok && len(v) > 0 && v[0] == cmd[0] {
+				return v, nil
+			}
+		}
+	}
+}
+
+// changedValue is the new Value of the characteristic at ch, if s announces one.
+func changedValue(s *dbus.Signal, ch dbus.ObjectPath) ([]byte, bool) {
+	if s.Path != ch || s.Name != propsChanged || len(s.Body) < 2 {
+		return nil, false
+	}
+	if iface, _ := s.Body[0].(string); iface != charIf {
+		return nil, false
+	}
+	changed, ok := s.Body[1].(map[string]dbus.Variant)
+	if !ok {
+		return nil, false
+	}
+	v, ok := changed["Value"].Value().([]byte)
+	return v, ok
+}
+
+// open connects to the device at mac and lists its services. Call done,
+// which disconnects, in every case.
+func (c *Client) open(ctx context.Context, mac string) (s *session, done func(), err error) {
+	done = func() {}
 	objs, err := c.managed(ctx)
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, fmt.Errorf("list bluez objects: %w: %w", ErrUnresponsive, err)
+		return nil, done, fmt.Errorf("list bluez objects: %w: %w", ErrUnresponsive, err)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("list bluez objects: %w", err)
+		return nil, done, fmt.Errorf("list bluez objects: %w", err)
 	}
 	adapter, ok := findAdapter(objs)
 	if !ok {
-		return nil, errors.New("no bluetooth adapter (is bluetooth enabled?)")
+		return nil, done, errors.New("no bluetooth adapter (is bluetooth enabled?)")
 	}
 	dev := devicePath(adapter, mac)
 	if _, known := objs[dev]; !known {
 		if err := c.discover(ctx, adapter, dev, mac); err != nil {
-			return nil, err
+			return nil, done, err
 		}
 	}
 
 	d := c.conn.Object(service, dev)
 	// Disconnect even when Connect fails: a Connect that timed out here is
 	// still pending in BlueZ, and connecting pauses the scan.
-	defer func() {
+	done = func() {
 		dctx, cancel := context.WithTimeout(context.Background(), disconnectT)
 		defer cancel()
 		_ = d.CallWithContext(dctx, deviceIf+".Disconnect", 0).Err
-	}()
-	if err := d.CallWithContext(ctx, deviceIf+".Connect", 0).Err; err != nil {
-		return nil, fmt.Errorf("connect: %w", err)
 	}
-
+	if err := d.CallWithContext(ctx, deviceIf+".Connect", 0).Err; err != nil {
+		return nil, done, fmt.Errorf("connect: %w", err)
+	}
 	if err := waitTrue(ctx, func() (bool, error) {
 		v, err := getProp(ctx, d, deviceIf, "ServicesResolved")
 		if err != nil {
@@ -97,22 +215,13 @@ func (c *Client) Read(ctx context.Context, mac, uuid string) (val []byte, err er
 		b, _ := v.Value().(bool)
 		return b, nil
 	}); err != nil {
-		return nil, fmt.Errorf("resolve services: %w", err)
+		return nil, done, fmt.Errorf("resolve services: %w", err)
 	}
-
 	objs, err = c.managed(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list services: %w", err)
+		return nil, done, fmt.Errorf("list services: %w", err)
 	}
-	ch, ok := findCharacteristic(objs, dev, uuid)
-	if !ok {
-		return nil, fmt.Errorf("device has no characteristic %s", uuid)
-	}
-	err = c.conn.Object(service, ch).CallWithContext(ctx, charIf+".ReadValue", 0, map[string]dbus.Variant{}).Store(&val)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", uuid, err)
-	}
-	return val, nil
+	return &session{c: c, dev: dev, objs: objs}, done, nil
 }
 
 func getProp(ctx context.Context, o dbus.BusObject, iface, prop string) (dbus.Variant, error) {

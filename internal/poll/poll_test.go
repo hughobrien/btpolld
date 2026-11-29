@@ -22,15 +22,42 @@ type fakeReader struct {
 	mu     sync.Mutex
 	calls  []string
 	script []func() ([]byte, error)
+	cmds   []string
+	cmdErr error
 }
 
-func (f *fakeReader) Read(_ context.Context, mac, uuid string) ([]byte, error) {
+func (f *fakeReader) Session(_ context.Context, mac string, fn func(bluez.Session) error) error {
+	return fn(fakeSession{f, mac})
+}
+
+type fakeSession struct {
+	f   *fakeReader
+	mac string
+}
+
+func (s fakeSession) Read(_ context.Context, uuid string) ([]byte, error) {
+	f := s.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, mac+" "+uuid)
+	f.calls = append(f.calls, s.mac+" "+uuid)
 	i := min(len(f.calls)-1, len(f.script)-1)
 	b, err := f.script[i]()
 	return b, err
+}
+
+// Command answers every status query with an invented 2.95 V reply, unless
+// cmdErr is set.
+func (s fakeSession) Command(_ context.Context, uuid string, cmd []byte) ([]byte, error) {
+	f := s.f
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cmds = append(f.cmds, fmt.Sprintf("%s %s %x", s.mac, uuid, cmd))
+	if f.cmdErr != nil {
+		return nil, f.cmdErr
+	}
+	b := make([]byte, 30)
+	b[0], b[26], b[27] = cmd[0], 0x86, 0x0b
+	return b, nil
 }
 
 func ok(h string) func() ([]byte, error) {
@@ -466,5 +493,53 @@ func TestThermometersShareFlushLoop(t *testing.T) {
 	// 90ms / 20ms = 4 ticks + 1 final flush on exit = ~5; per-device tickers would be ~9.
 	if flushes < 3 || flushes > 6 {
 		t.Errorf("flushes = %d, want 3..6 for a single shared flush loop", flushes)
+	}
+}
+
+func TestStatusOncePerInterval(t *testing.T) {
+	rd := &fakeReader{script: []func() ([]byte, error){ok(goodRaw)}}
+	s := &sink{}
+	p := newPoller(rd, nil, s, Config{Waves: den})
+	now := time.Unix(1000, 0)
+	p.now = func() time.Time { return now }
+	p.PollWaves(context.Background())
+	if len(rd.cmds) != 1 || rd.cmds[0] != "00:11:22:33:44:55 b42e2d06-ade7-11e4-89d3-123b93f75cba 6d" {
+		t.Fatalf("commands %q", rd.cmds)
+	}
+	if v := s.values("den")["airthings_battery_volts"]; v != 2.95 {
+		t.Fatalf("battery %v", v)
+	}
+	now = now.Add(23 * time.Hour)
+	p.PollWaves(context.Background())
+	if len(rd.cmds) != 1 {
+		t.Fatalf("asked again after 23 h: %q", rd.cmds)
+	}
+	now = now.Add(time.Hour)
+	p.PollWaves(context.Background())
+	if len(rd.cmds) != 2 {
+		t.Fatalf("not asked after 24 h: %q", rd.cmds)
+	}
+}
+
+func TestStatusFailureRetriedNextPoll(t *testing.T) {
+	rd := &fakeReader{script: []func() ([]byte, error){ok(goodRaw)}, cmdErr: errors.New("no reply")}
+	s := &sink{}
+	p := newPoller(rd, nil, s, Config{Waves: den})
+	p.PollWaves(context.Background())
+	if _, has := s.values("den")["airthings_battery_volts"]; has || s.values("den")["airthings_co2_ppm"] != 838 {
+		t.Fatalf("values %v", s.values("den"))
+	}
+	rd.cmdErr = nil
+	p.PollWaves(context.Background())
+	if len(rd.cmds) != 2 || s.values("den")["airthings_battery_volts"] != 2.95 {
+		t.Fatalf("commands %q, values %v", rd.cmds, s.values("den"))
+	}
+}
+
+func TestNoStatusWhenReadFails(t *testing.T) {
+	rd := &fakeReader{script: []func() ([]byte, error){fail}}
+	newPoller(rd, nil, &sink{}, Config{Waves: den}).PollWaves(context.Background())
+	if len(rd.cmds) != 0 {
+		t.Fatalf("commands %q", rd.cmds)
 	}
 }

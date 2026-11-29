@@ -2,7 +2,8 @@
 // one, at the time it was taken, to a Sink.
 //
 // An Airthings Wave Plus is polled: every interval the poller connects, reads
-// its current values and disconnects. A SwitchBot thermometer is listened to:
+// its current values and disconnects; once a day it also asks for its status
+// (the battery). A SwitchBot thermometer is listened to:
 // it broadcasts its values, and every advertisement heard becomes samples at
 // the time it was heard. The poller keeps no memory of what it sent (no
 // change detection, no repeating, no staleness limit): it forwards what it
@@ -24,9 +25,10 @@ import (
 	"github.com/hughobrien/btpolld/internal/wave"
 )
 
-// Reader reads a GATT characteristic from the device with the given address.
+// Reader connects to the device with the given address, calls fn with the
+// connection, and disconnects.
 type Reader interface {
-	Read(ctx context.Context, mac, uuid string) (val []byte, err error)
+	Session(ctx context.Context, mac string, fn func(bluez.Session) error) error
 }
 
 // Listener calls fn each time the device at mac advertises, with the
@@ -59,6 +61,7 @@ type Config struct {
 	Thermometers []Device
 
 	WaveInterval   time.Duration // default for how often to read a Wave Plus (15m)
+	StatusInterval time.Duration // how often to ask a Wave Plus for its status, the battery (24h)
 	ThermoInterval time.Duration // default for how often to push what a thermometer's advertisements have become (1m)
 	Attempts       int           // reads tried per Wave Plus per poll (3)
 	Timeout        time.Duration // bound on one read, scanning and connecting included (45s)
@@ -80,6 +83,10 @@ var ErrScanDead = errors.New("scan dead: nothing heard")
 // as for ErrScanDead.
 var ErrBluezStuck = errors.New("bluetoothd stuck: not answering")
 
+// statusTimeout bounds the status query; the device answers in well under a
+// second.
+const statusTimeout = 10 * time.Second
+
 // stuckAfter is how many reads in a row bluetoothd must leave unanswered
 // before the run ends with ErrBluezStuck.
 const stuckAfter = 2
@@ -99,8 +106,9 @@ type Poller struct {
 	mu      sync.Mutex
 	alive   time.Time // when anything listened to was last heard, or Run started
 
-	stop  context.CancelCauseFunc // ends Run with a cause
-	stuck int                     // reads in a row bluetoothd did not answer; under readMu
+	stop     context.CancelCauseFunc // ends Run with a cause
+	stuck    int                     // reads in a row bluetoothd did not answer; under readMu
+	statusAt map[string]time.Time    // when each Wave Plus last answered StatusQuery; under readMu
 }
 
 // New returns a Poller; call Run to start it.
@@ -111,6 +119,7 @@ func New(cfg Config, rd Reader, ln Listener, sink Sink, log *slog.Logger) *Polle
 		}
 	}
 	def(&cfg.WaveInterval, 15*time.Minute)
+	def(&cfg.StatusInterval, 24*time.Hour)
 	def(&cfg.ThermoInterval, time.Minute)
 	def(&cfg.Timeout, 45*time.Second)
 	def(&cfg.RetryDelay, 5*time.Second)
@@ -129,7 +138,7 @@ func New(cfg Config, rd Reader, ln Listener, sink Sink, log *slog.Logger) *Polle
 		return ds
 	}
 	cfg.Waves, cfg.Thermometers = name(cfg.Waves), name(cfg.Thermometers)
-	return &Poller{cfg: cfg, rd: rd, ln: ln, sink: sink, log: log, now: time.Now, sleep: sleepCtx, stop: func(error) {}}
+	return &Poller{cfg: cfg, rd: rd, ln: ln, sink: sink, log: log, now: time.Now, sleep: sleepCtx, stop: func(error) {}, statusAt: map[string]time.Time{}}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) {
@@ -252,10 +261,13 @@ func (p *Poller) pollWave(ctx context.Context, d Device) {
 	defer p.readMu.Unlock()
 	var (
 		r   wave.Reading
+		st  *wave.Status
 		err error
 	)
+	at, asked := p.statusAt[d.MAC]
+	askStatus := !asked || p.now().Sub(at) >= p.cfg.StatusInterval
 	for attempt := 1; attempt <= p.cfg.Attempts; attempt++ {
-		r, err = p.readWave(ctx, d)
+		r, st, err = p.readWave(ctx, d, askStatus)
 		if err == nil {
 			break
 		}
@@ -279,6 +291,11 @@ func (p *Poller) pollWave(ctx context.Context, d Device) {
 	p.stuck = 0
 	p.add(d, wave.Prefix, p.now(), r.Metrics())
 	p.log.Info("read", "device", d.Name)
+	if st != nil {
+		p.statusAt[d.MAC] = p.now()
+		p.add(d, wave.Prefix, p.now(), st.Metrics())
+		p.log.Info("status", "device", d.Name, "battery_volts", st.BatteryVolts)
+	}
 }
 
 // noteStuck counts reads in a row that bluetoothd left unanswered and, at
@@ -299,18 +316,44 @@ func (p *Poller) noteStuck(err error) bool {
 	return true
 }
 
-func (p *Poller) readWave(ctx context.Context, d Device) (wave.Reading, error) {
+// readWave reads a Wave Plus's current values and, if askStatus, asks it for
+// its status on the same connection (a second connection straight after the
+// first is refused). A status that fails is logged and left nil; it does not
+// fail the read.
+func (p *Poller) readWave(ctx context.Context, d Device, askStatus bool) (r wave.Reading, st *wave.Status, err error) {
 	ctx, cancel := context.WithTimeout(ctx, p.cfg.Timeout)
 	defer cancel()
-	raw, err := p.rd.Read(ctx, d.MAC, wave.CurrentValues)
+	err = p.rd.Session(ctx, d.MAC, func(s bluez.Session) error {
+		raw, err := s.Read(ctx, wave.CurrentValues)
+		if err != nil {
+			return err
+		}
+		if r, err = wave.Parse(raw); err != nil {
+			return fmt.Errorf("decode: %w", err)
+		}
+		if askStatus {
+			st = p.status(ctx, s, d)
+		}
+		return nil
+	})
+	return r, st, err
+}
+
+// status asks a Wave Plus for its status, once; nil if that failed.
+func (p *Poller) status(ctx context.Context, s bluez.Session, d Device) *wave.Status {
+	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
+	defer cancel()
+	raw, err := s.Command(ctx, wave.Command, []byte{wave.StatusQuery})
 	if err != nil {
-		return wave.Reading{}, err
+		p.log.Warn("status failed", "device", d.Name, "err", err)
+		return nil
 	}
-	r, err := wave.Parse(raw)
+	st, err := wave.ParseStatus(raw)
 	if err != nil {
-		return wave.Reading{}, fmt.Errorf("decode: %w", err)
+		p.log.Warn("status not understood", "device", d.Name, "err", err)
+		return nil
 	}
-	return r, nil
+	return &st
 }
 
 func (p *Poller) runThermometers(ctx context.Context) {

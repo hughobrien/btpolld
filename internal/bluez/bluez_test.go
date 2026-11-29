@@ -155,3 +155,24 @@ func TestIsBluezOwnerChanged(t *testing.T) {
 		})
 	}
 }
+
+func TestChangedValue(t *testing.T) {
+	const ch = dbus.ObjectPath("/org/bluez/hci0/dev_AA/service000b/char000f")
+	sig := func(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant) *dbus.Signal {
+		return &dbus.Signal{Path: path, Name: propsChanged, Body: []any{iface, changed, []string{}}}
+	}
+	val := map[string]dbus.Variant{"Value": dbus.MakeVariant([]byte{0x6d, 0, 1})}
+	if v, ok := changedValue(sig(ch, charIf, val), ch); !ok || len(v) != 3 || v[0] != 0x6d {
+		t.Fatalf("value %x %v", v, ok)
+	}
+	for name, s := range map[string]*dbus.Signal{
+		"other path":  sig(ch+"x", charIf, val),
+		"other iface": sig(ch, deviceIf, val),
+		"no value":    sig(ch, charIf, map[string]dbus.Variant{"Notifying": dbus.MakeVariant(true)}),
+		"short body":  {Path: ch, Name: propsChanged, Body: []any{charIf}},
+	} {
+		if _, ok := changedValue(s, ch); ok {
+			t.Errorf("%s: matched", name)
+		}
+	}
+}

@@ -17,7 +17,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - `internal/wave`, `internal/switchbot`: decode a device's data into `metric.Metric`s (names are the contract with the dashboard).
 - `internal/bluez`: BlueZ over D-Bus: `Read` (find the adapter, scan if the device is unknown, connect, wait for `ServicesResolved`, `ReadValue`, disconnect) and `Listen` (passive scan on its own bus connection). The pure parts are tested; the D-Bus calls are only exercised on a real host. Beware shadowing the `service` constant (`org.bluez`): a call to the wrong destination makes dbus-broker drop the connection with a bare `EOF`.
 - `internal/promwrite`: remote write 1.0 by hand, identical in all the daemons (SPDX header aside); change the copies together.
-- `grafana/btpolld.json`: importable dashboard; `internal/poll/dashboard_test.go` fails if it uses a metric btpolld does not push.
+- `grafana/btpolld.json`: importable dashboard; `internal/poll/dashboard_test.go` fails if it uses a metric btpolld does not push. Thermometers are grouped by device name: a name containing `fridge`, `freezer` or `outside` puts it on that chart with that chart's safe band; any other name still shows in the tiles, health table and humidity chart.
 - `deploy/btpolld.service`, `deploy/btpolld.toml.example`: systemd unit and example config for a Debian-style host.
 
 ## Things learned

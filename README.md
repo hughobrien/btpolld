@@ -165,7 +165,9 @@ WantedBy=multi-user.target
 ```
 
 `nix run .#build-pi` makes a static binary for a Raspberry Pi Zero (armv6).
-`grafana/btpolld.json` is an importable dashboard.
+`grafana/btpolld.json` is an importable dashboard. It sorts thermometers by
+name: one whose name contains `fridge`, `freezer` or `outside` goes on that
+chart (`kitchen-fridge`, `chest-freezer`, ...).
 
 ## Example: a Pi as a remote collector
 

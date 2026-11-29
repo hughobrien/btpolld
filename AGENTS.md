@@ -7,7 +7,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - **This repo is public.** No device addresses (MACs), device or room names, or locations in commits. Test fixtures are invented. The real addresses live only on the host that runs it (`/etc/btpolld.toml`).
 - Read-only: only read the Wave Plus's current-values characteristic. Do not write to its command characteristics (`b42e2d06`, `b42e2fc2`) or its `f000ffc0` service (TI firmware update, probably) without Hugh agreeing. A SwitchBot thermometer is only listened to.
 - Dependencies: `prometheus/client_golang` (only through `promwrite`), `godbus/dbus` and `BurntSushi/toml`. Ask before adding more.
-- No HTTP server, no `/metrics`, no NixOS module or package deployment: Hugh wants it a simple standalone poller. `flake.nix` provides `devShells`, `formatter`, build apps (`build`, `build-pi`), and `checks.<system>.gate` (combining `ci.lib.lint` and the Go test gate).
+- No HTTP server, no `/metrics`, no NixOS module or package deployment: Hugh wants it a simple standalone poller. `flake.nix` calls `ci.lib.repo` (devShell, formatter, test apps, `checks.<system>.gate`) and adds the build apps (`build`, `build-pi`).
 
 ## Layout
 
@@ -38,14 +38,13 @@ BlueZ sends a property only when it changes, so `bluez.Listen` first seeds itsel
 
 ## CI
 
-`.forgejo/workflows/ci.yml` invokes the shared Forgejo CI workflow (`ci / gate (pull_request)` / `ci / gate (push)`), which builds `.#checks.x86_64-linux.gate`: `ci.lib.lint`, `go vet`, a `gofmt` check, `go test`, and `go test -race` in Nix's sandbox. The gate must pass before a merge to `main`, which is protected (no direct pushes). When `go.mod` or `go.sum` change, update `vendorHash` in `flake.nix`: set it to `pkgs.lib.fakeHash`, push/build on CI, and paste the `got: sha256-...` hash printed in `cycle errors <pr>`. Run it on a Linux Nix host with `nix build .#checks.x86_64-linux.gate -L`.
+`.forgejo/workflows/ci.yml` invokes the shared Forgejo CI workflow (`ci / gate (pull_request)` / `ci / gate (push)`), which builds `.#checks.x86_64-linux.gate`: the lint, `go vet`, a `gofmt` check, `go test`, and `go test -race` in Nix's sandbox. The gate must pass before a merge to `main`, which is protected (no direct pushes). When `go.mod` or `go.sum` change, update `vendorHash` in `flake.nix`: set it to `pkgs.lib.fakeHash`, push/build on CI, and paste the `got: sha256-...` hash printed in `cycle errors <pr>`. Run it on a Linux Nix host with `nix build .#checks.x86_64-linux.gate -L`.
 
 ## Commands
 
 ```sh
-# Use cycle by default for development rather than editing main directly (see [cycle usage](https://forgejo.wg/hughobrien/cycle/src/branch/main/EXAMPLES.md)):
-cycle test-fast                    # gofmt, go vet, go test, nixfmt, statix, deadnix, actionlint, rumdl
-cycle test-all                     # full suite (adds go test -race)
+# Use cycle by default for development rather than editing main directly (see [cycle usage](https://forgejo.wg/hughobrien/cycle/src/branch/main/EXAMPLES.md)).
+# Tests: `cycle test-fast` while working, `cycle test-all` for everything (defined in `flake.nix`).
 nix run .#build                    # build ./btpolld for the host platform
 nix run .#build-pi                 # build static ./btpolld-arm for Raspberry Pi Zero (armv6)
 nix develop -c go test -race ./... # run Go race tests directly in devShell

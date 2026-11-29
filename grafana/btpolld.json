@@ -10,9 +10,7 @@
   ],
   "title": "Bluetooth sensors",
   "uid": "btpolld",
-  "tags": [
-    "btpolld"
-  ],
+  "tags": ["btpolld"],
   "editable": true,
   "schemaVersion": 39,
   "time": {
@@ -172,11 +170,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -308,11 +302,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -444,11 +434,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -580,11 +566,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -985,11 +967,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -1073,9 +1051,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": "",
           "values": false
         },
@@ -1144,9 +1120,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": "",
           "values": false
         },
@@ -1215,9 +1189,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": "",
           "values": false
         },
@@ -1278,9 +1250,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": "",
           "values": false
         },
@@ -1341,9 +1311,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": "",
           "values": false
         },
@@ -1404,9 +1372,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": "",
           "values": false
         },
@@ -1556,11 +1522,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -1707,11 +1669,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -1867,11 +1825,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -2002,11 +1956,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
+          "calcs": ["lastNotNull", "min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -2148,10 +2098,7 @@
             "legend": {
               "displayMode": "table",
               "placement": "right",
-              "calcs": [
-                "mean",
-                "min"
-              ]
+              "calcs": ["mean", "min"]
             },
             "tooltip": {
               "mode": "multi",

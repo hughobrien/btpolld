@@ -43,8 +43,8 @@
     },
     {
       "id": 2,
-      "type": "stat",
-      "title": "Temperature now",
+      "type": "timeseries",
+      "title": "Indoor",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -53,7 +53,7 @@
         "x": 0,
         "y": 1,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "targets": [
         {
@@ -62,10 +62,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(switchbot_temperature_celsius{kind=\"fridge\"}[15m])",
-          "legendFormat": "{{device}}",
-          "instant": true,
-          "range": false
+          "expr": "switchbot_temperature_celsius{kind!~\"fridge|freezer|outside\"}",
+          "legendFormat": "{{device}}"
         },
         {
           "refId": "B",
@@ -73,109 +71,97 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "last_over_time(switchbot_temperature_celsius{kind=\"freezer\"}[15m])",
-          "legendFormat": "{{device}}",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "last_over_time(switchbot_temperature_celsius{kind=\"outside\"}[15m])",
-          "legendFormat": "{{device}}",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "D",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "last_over_time(switchbot_temperature_celsius{kind!~\"fridge|freezer|outside\"}[15m])",
-          "legendFormat": "{{device}}",
-          "instant": true,
-          "range": false
+          "expr": "airthings_temperature_celsius",
+          "legendFormat": "{{device}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "celsius",
-          "color": {
-            "mode": "thresholds"
-          },
-          "noValue": "no reading",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 1800000,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
           },
           "decimals": 1
         },
         "overrides": [
           {
             "matcher": {
-              "id": "byFrameRefID",
-              "options": "A"
+              "id": "byName",
+              "options": "kitchen-fridge"
             },
             "properties": [
               {
-                "id": "thresholds",
+                "id": "color",
                 "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "blue",
-                      "value": null
-                    },
-                    {
-                      "color": "green",
-                      "value": 0
-                    },
-                    {
-                      "color": "orange",
-                      "value": 5
-                    },
-                    {
-                      "color": "red",
-                      "value": 8
-                    }
-                  ]
+                  "fixedColor": "green",
+                  "mode": "fixed"
                 }
               }
             ]
           },
           {
             "matcher": {
-              "id": "byFrameRefID",
-              "options": "B"
+              "id": "byName",
+              "options": "garage-fridge"
             },
             "properties": [
               {
-                "id": "thresholds",
+                "id": "color",
                 "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "green",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": -15
-                    },
-                    {
-                      "color": "red",
-                      "value": -10
-                    }
-                  ]
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
                 }
               }
             ]
@@ -183,25 +169,27 @@
         ]
       },
       "options": {
-        "reduceOptions": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
           "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+            "lastNotNull",
+            "min",
+            "max"
+          ]
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "center",
-        "orientation": "auto"
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "description": "One tile per thermometer, from the last 15 minutes: a thermometer that has gone quiet drops off. Colours by the kind label: fridge green 0-5 °C, freezer green at -15 °C or below."
+      "transparent": true,
+      "description": "The Wave Plus and every thermometer without a kind label."
     },
     {
       "id": 3,
-      "type": "table",
-      "title": "Sensor health",
+      "type": "timeseries",
+      "title": "Outdoor",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -210,7 +198,7 @@
         "x": 12,
         "y": 1,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "targets": [
         {
@@ -219,7 +207,427 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "time() - max by (device) (timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"}) or max_over_time(timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"})[2d:1m]))",
+          "expr": "switchbot_temperature_celsius{kind=\"outside\"}",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 1800000,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "transparent": true,
+      "description": "Thermometers labelled kind=\"outside\"."
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Fridges",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "switchbot_temperature_celsius{kind=\"fridge\"}",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 1800000,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "transparent": true,
+      "description": "Thermometers labelled kind=\"fridge\"."
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Freezers",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "switchbot_temperature_celsius{kind=\"freezer\"}",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 1800000,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "transparent": true,
+      "description": "Thermometers labelled kind=\"freezer\"."
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Sensors now",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "T",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (device) (last_over_time(switchbot_temperature_celsius[15m]) or last_over_time(airthings_temperature_celsius[45m]))",
+          "legendFormat": "{{device}}",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "clamp_min(round(time() - max by (device) (timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"}) or max_over_time(timestamp({__name__=~\"switchbot_temperature_celsius|airthings_temperature_celsius\"})[2d:1m]))), 0)",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false,
@@ -231,7 +639,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (device) (last_over_time(switchbot_battery_percent[1d]))",
+          "expr": "max by (device) (last_over_time(switchbot_battery_percent[1d]) or clamp((last_over_time(airthings_battery_volts[2d]) - 2.2) / 0.8 * 100, 0, 100))",
           "legendFormat": "{{device}}",
           "instant": true,
           "range": false,
@@ -261,6 +669,22 @@
           }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Temperature"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -399,7 +823,8 @@
           }
         ]
       },
-      "description": "Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes; a Wave Plus is read every 15 minutes). Battery: SwitchBot only, and only heard at a good signal. Signal: the 15-minute average.",
+      "transparent": true,
+      "description": "Temperature: the latest, blank once a sensor has been quiet for 15 minutes (45 for a Wave Plus). Last reading: how long since a temperature arrived (exact while the sensor is live, to the minute once it has been quiet for 5 minutes; a Wave Plus is read every 15 minutes). Battery: a SwitchBot's own percentage, only heard at a good signal; a Wave Plus's from its voltage, read once a day (2.2 V empty, 3.0 V and above full). Signal: the 15-minute average.",
       "transformations": [
         {
           "id": "merge",
@@ -413,12 +838,14 @@
             },
             "indexByName": {
               "device": 0,
-              "Value #A": 1,
-              "Value #B": 2,
-              "Value #C": 3
+              "Value #T": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4
             },
             "renameByName": {
               "device": "Device",
+              "Value #T": "Temperature",
               "Value #A": "Last reading",
               "Value #B": "Battery",
               "Value #C": "Signal"
@@ -428,168 +855,7 @@
       ]
     },
     {
-      "id": 4,
-      "type": "timeseries",
-      "title": "Fridges and freezers",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 24,
-        "h": 10
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "switchbot_temperature_celsius{kind=~\"fridge|freezer\"}",
-          "legendFormat": "{{device}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": 600000,
-            "thresholdsStyle": {
-              "mode": "dashed"
-            }
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              },
-              {
-                "color": "text",
-                "value": -18
-              },
-              {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "orange",
-                "value": 5
-              }
-            ]
-          },
-          "decimals": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "description": "Thermometers labelled kind=\"fridge\" or \"freezer\". Dashed lines: -18 °C for a freezer; 0 and 5 °C, a fridge's safe band. Short spikes are the door opening."
-    },
-    {
-      "id": 5,
-      "type": "timeseries",
-      "title": "Indoor and outdoor",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 24,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "switchbot_temperature_celsius{kind!~\"fridge|freezer\"}",
-          "legendFormat": "{{device}}"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "airthings_temperature_celsius",
-          "legendFormat": "{{device}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": 1800000,
-            "thresholdsStyle": {
-              "mode": "dashed"
-            }
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              },
-              {
-                "color": "text",
-                "value": 0
-              }
-            ]
-          },
-          "decimals": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "min",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "description": "The Wave Plus and every thermometer that is not a fridge or freezer (kind=\"outside\" or none). Dashed line: 0 °C."
-    },
-    {
-      "id": 6,
+      "id": 7,
       "type": "timeseries",
       "title": "Humidity",
       "datasource": {
@@ -598,7 +864,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 24,
         "w": 24,
         "h": 8
       },
@@ -637,7 +903,83 @@
           },
           "decimals": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -654,23 +996,24 @@
           "sort": "desc"
         }
       },
+      "transparent": true,
       "description": "Relative humidity of every sensor. In a fridge it jumps when the door opens."
     },
     {
-      "id": 7,
+      "id": 8,
       "type": "row",
       "title": "Air quality (Wave Plus)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 32,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "stat",
       "title": "CO2",
       "datasource": {
@@ -679,7 +1022,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 33,
         "w": 4,
         "h": 4
       },
@@ -741,10 +1084,11 @@
         "textMode": "auto",
         "justifyMode": "center",
         "orientation": "auto"
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "stat",
       "title": "VOC",
       "datasource": {
@@ -753,7 +1097,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 35,
+        "y": 33,
         "w": 4,
         "h": 4
       },
@@ -811,10 +1155,11 @@
         "textMode": "auto",
         "justifyMode": "center",
         "orientation": "auto"
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "stat",
       "title": "Radon (long-term)",
       "datasource": {
@@ -823,7 +1168,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 35,
+        "y": 33,
         "w": 4,
         "h": 4
       },
@@ -881,10 +1226,11 @@
         "textMode": "auto",
         "justifyMode": "center",
         "orientation": "auto"
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 11,
+      "id": 12,
       "type": "stat",
       "title": "Temperature",
       "datasource": {
@@ -893,7 +1239,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 35,
+        "y": 33,
         "w": 4,
         "h": 4
       },
@@ -943,10 +1289,11 @@
         "textMode": "auto",
         "justifyMode": "center",
         "orientation": "auto"
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 12,
+      "id": 13,
       "type": "stat",
       "title": "Humidity",
       "datasource": {
@@ -955,7 +1302,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 35,
+        "y": 33,
         "w": 4,
         "h": 4
       },
@@ -1005,10 +1352,11 @@
         "textMode": "auto",
         "justifyMode": "center",
         "orientation": "auto"
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 13,
+      "id": 14,
       "type": "stat",
       "title": "Pressure",
       "datasource": {
@@ -1017,7 +1365,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 35,
+        "y": 33,
         "w": 4,
         "h": 4
       },
@@ -1067,10 +1415,11 @@
         "textMode": "auto",
         "justifyMode": "center",
         "orientation": "auto"
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "timeseries",
       "title": "CO2",
       "datasource": {
@@ -1079,7 +1428,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -1104,7 +1453,7 @@
             "showPoints": "never",
             "spanNulls": 2700000,
             "thresholdsStyle": {
-              "mode": "dashed"
+              "mode": "off"
             }
           },
           "thresholds": {
@@ -1125,7 +1474,83 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1142,10 +1567,10 @@
           "sort": "desc"
         }
       },
-      "description": "Dashed lines: 1000 ppm (stuffy) and 1500 ppm (open a window)."
+      "transparent": true
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "timeseries",
       "title": "VOC",
       "datasource": {
@@ -1154,7 +1579,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 39,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -1179,7 +1604,7 @@
             "showPoints": "never",
             "spanNulls": 2700000,
             "thresholdsStyle": {
-              "mode": "dashed"
+              "mode": "off"
             }
           },
           "thresholds": {
@@ -1200,7 +1625,83 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1217,10 +1718,10 @@
           "sort": "desc"
         }
       },
-      "description": "Dashed lines: 250 ppb and 2000 ppb, Airthings' bands."
+      "transparent": true
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "timeseries",
       "title": "Radon",
       "datasource": {
@@ -1229,7 +1730,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -1263,7 +1764,7 @@
             "showPoints": "never",
             "spanNulls": 2700000,
             "thresholdsStyle": {
-              "mode": "dashed"
+              "mode": "off"
             }
           },
           "thresholds": {
@@ -1284,7 +1785,83 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1301,10 +1878,11 @@
           "sort": "desc"
         }
       },
-      "description": "Dashed lines: 100 and 150 Bq/m³. A new Wave Plus reports 0 for its first days."
+      "transparent": true,
+      "description": "A new Wave Plus reports 0 for its first days."
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "timeseries",
       "title": "Pressure",
       "datasource": {
@@ -1313,7 +1891,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 47,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -1342,7 +1920,83 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "garage-fridge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kitchen-freezer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deck"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "downstairs"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1358,22 +2012,23 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "transparent": true
     },
     {
-      "id": 19,
+      "id": 20,
       "type": "row",
       "title": "Radio",
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 53,
         "w": 24,
         "h": 1
       },
       "panels": [
         {
-          "id": 18,
+          "id": 19,
           "type": "timeseries",
           "title": "Signal strength",
           "datasource": {
@@ -1382,7 +2037,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 56,
+            "y": 54,
             "w": 24,
             "h": 8
           },
@@ -1411,7 +2066,83 @@
                 }
               }
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "kitchen-fridge"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "green",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "garage-fridge"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "blue",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "kitchen-freezer"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "purple",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "deck"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "orange",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "downstairs"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "yellow",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "legend": {
@@ -1427,6 +2158,7 @@
               "sort": "desc"
             }
           },
+          "transparent": true,
           "description": "5-minute average of every advertisement heard. Below about -90 dBm adverts start going missing."
         }
       ]

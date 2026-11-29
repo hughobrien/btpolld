@@ -21,6 +21,9 @@ func TestDashboardUsesPushedMetrics(t *testing.T) {
 	for _, m := range (wave.Reading{RadonShort: &one, RadonLong: &one}).Metrics() {
 		pushed[m.Name] = true
 	}
+	for _, m := range (wave.Status{BatteryVolts: 3}).Metrics() {
+		pushed[m.Name] = true
+	}
 	for _, m := range wave.SignalMetrics(-60) {
 		pushed[m.Name] = true
 	}

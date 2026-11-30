@@ -10,6 +10,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - Nearly read-only: read the Wave Plus's current-values characteristic; on its command characteristic `b42e2d06`, write the status query `6d` once a day and the history query `01` (with notifications on its history characteristic `b42e2fc2`) when history is wanted, and the series query `71 54 00` when the device refuses a history query as longer than it holds (Hugh agreed to all three, 2026-11-28). Do not send any other command without Hugh agreeing; never touch its `f000ffc0` service (TI firmware update, probably), and never send the commands that set its clock or flash its light. `docs/wave-plus.md` has what each command does. A SwitchBot thermometer is only listened to.
 - Dependencies: `prometheus/client_golang` (only through `promwrite`), `godbus/dbus` and `BurntSushi/toml`. Ask before adding more.
 - No HTTP server, no `/metrics`, no NixOS module or package deployment: Hugh wants it a simple standalone poller. `flake.nix` adds the build apps (`build`, `build-pi`).
+- **Dashboard: data only.** No dashed threshold or reference lines (no 0/5 C fridge line, no -18 C freezer line, no CO2/VOC/radon limits) and no decorations nobody asked for. Propose an extra in one line instead of adding it. The person who built the system knows the domain: do not explain basic facts, and read "why is X there" as a request to remove or change X.
 
 ## Layout
 

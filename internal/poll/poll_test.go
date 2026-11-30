@@ -387,9 +387,45 @@ func TestRunEndsWhenNothingHeard(t *testing.T) {
 	}
 }
 
+// steppingClock is a goroutine-safe fake clock that only moves when told to.
+type steppingClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *steppingClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *steppingClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+// steppingListener hears the same advertisement every few milliseconds of
+// wall time and moves the fake clock one millisecond per advertisement. The
+// watchdog reads that clock, so the time it sees quiet is bounded by one step
+// however long the scheduler stalls the test.
+type steppingListener struct {
+	tickingListener
+	c *steppingClock
+}
+
+func (l steppingListener) Listen(ctx context.Context, a string, b uint16, c string, fn func(bluez.Advert)) error {
+	return l.tickingListener.Listen(ctx, a, b, c, func(ad bluez.Advert) {
+		l.c.advance(time.Millisecond)
+		fn(ad)
+	})
+}
+
 func TestRunKeepsGoingWhileHeard(t *testing.T) {
-	ln := tickingListener{mkAdvert(t, "aabbccddeeff1b0203962600", -80)}
+	c := &steppingClock{t: time.Unix(1000, 0)}
+	ln := steppingListener{tickingListener{mkAdvert(t, "aabbccddeeff1b0203962600", -80)}, c}
 	p := newPoller(nil, ln, &sink{}, Config{Thermometers: probe, DeadAfter: 30 * time.Millisecond})
+	p.now = c.now
 	if err, early := runFor(t, p, 200*time.Millisecond); err != nil || early {
 		t.Fatalf("err %v, ended early %v; want a clean end at the deadline", err, early)
 	}

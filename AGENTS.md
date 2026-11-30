@@ -1,5 +1,7 @@
 # btpolld: notes for agents
 
+Forge rules (read first): @~/src/ci/FORGE.md
+
 Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi Zero W near the sensors, pushing to a VictoriaMetrics on another host. Grew out of aird (the Wave Plus exporter; its repo is deleted). Siblings: `../kasad`, `../emporiad`, `../comfortd`, `../breezyd`. Follow their conventions.
 
 ## Hard rules
@@ -7,7 +9,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - **This repo is public.** No device addresses (MACs), device or room names, or locations in commits, except the device names that give each line on the dashboard its fixed colour (Hugh accepted those, 2026-11-28). Test fixtures are invented. The real addresses live only on the host that runs it (`/etc/btpolld.toml`).
 - Nearly read-only: read the Wave Plus's current-values characteristic; on its command characteristic `b42e2d06`, write the status query `6d` once a day and the history query `01` (with notifications on its history characteristic `b42e2fc2`) when history is wanted, and the series query `71 54 00` when the device refuses a history query as longer than it holds (Hugh agreed to all three, 2026-11-28). Do not send any other command without Hugh agreeing; never touch its `f000ffc0` service (TI firmware update, probably), and never send the commands that set its clock or flash its light. `docs/wave-plus.md` has what each command does. A SwitchBot thermometer is only listened to.
 - Dependencies: `prometheus/client_golang` (only through `promwrite`), `godbus/dbus` and `BurntSushi/toml`. Ask before adding more.
-- No HTTP server, no `/metrics`, no NixOS module or package deployment: Hugh wants it a simple standalone poller. `flake.nix` calls `ci.lib.repo` (devShell, formatter, test apps, `checks.<system>.gate`) and adds the build apps (`build`, `build-pi`).
+- No HTTP server, no `/metrics`, no NixOS module or package deployment: Hugh wants it a simple standalone poller. `flake.nix` adds the build apps (`build`, `build-pi`).
 
 ## Layout
 
@@ -42,16 +44,13 @@ BlueZ sends a property only when it changes, so `bluez.Listen` first seeds itsel
 
 ## CI
 
-`.forgejo/workflows/ci.yml` invokes the shared Forgejo CI workflow (`ci / gate (pull_request)` / `ci / gate (push)`), which builds `.#checks.x86_64-linux.gate`: the lint, `go vet`, a `gofmt` check, `go test`, and `go test -race` in Nix's sandbox. The gate must pass before a merge to `main`, which is protected (no direct pushes). When `go.mod` or `go.sum` change, update `vendorHash` in `flake.nix`: set it to `pkgs.lib.fakeHash`, push/build on CI, and paste the `got: sha256-...` hash printed in `cycle errors <pr>`. Run it on a Linux Nix host with `nix build .#checks.x86_64-linux.gate -L`.
+CI runs the lint, `go vet`, a `gofmt` check, `go test`, and `go test -race` in Nix's sandbox. When `go.mod` or `go.sum` change, update `vendorHash` in `flake.nix`: set it to `pkgs.lib.fakeHash`, push, and paste the `got: sha256-...` hash printed in the failing CI log.
 
 ## Commands
 
 ```sh
 # Use cycle by default for development rather than editing main directly (see [cycle usage](https://forgejo.wg/hughobrien/cycle/src/branch/main/EXAMPLES.md)).
-# Tests: `cycle test-fast` while working, `cycle test-all` for everything (defined in `flake.nix`).
 nix run .#build                    # build ./btpolld for the host platform
 nix run .#build-pi                 # build static ./btpolld-arm for Raspberry Pi Zero (armv6)
 nix develop -c go test -race ./... # run Go race tests directly in devShell
 ```
-
-Shared Forge rules (`cycle`, Nix, CI) live in the global `forge` skill (`ci/.claude/skills/forge/SKILL.md`).

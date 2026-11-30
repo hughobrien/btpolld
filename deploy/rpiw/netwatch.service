@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot if the gateway is unreachable for 10 minutes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/netwatch

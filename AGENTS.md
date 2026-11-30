@@ -49,7 +49,6 @@ CI runs the lint, `go vet`, a `gofmt` check, `go test`, and `go test -race` in N
 ## Commands
 
 ```sh
-# Use cycle by default for development rather than editing main directly (see [cycle usage](https://forgejo.wg/hughobrien/cycle/src/branch/main/EXAMPLES.md)).
 nix run .#build                    # build ./btpolld for the host platform
 nix run .#build-pi                 # build static ./btpolld-arm for Raspberry Pi Zero (armv6)
 nix develop -c go test -race ./... # run Go race tests directly in devShell

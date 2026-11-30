@@ -23,6 +23,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - `grafana/btpolld.json`: importable dashboard; `internal/poll/dashboard_test.go` fails if it uses a metric btpolld does not push. Thermometers are grouped by a `kind` label set in the device's `labels` (`fridge`, `freezer` or `outside`), which picks their temperature chart; a thermometer without one goes on the Indoor chart with the Wave Plus. The Sensors now table and the humidity chart show every device. Charts are data only (no threshold lines). A device named in the fixed-colour overrides keeps its colour on every chart; other names get Grafana's palette.
 - `docs/wave-plus.md`: the Wave Plus's GATT interface as far as it is known: the commands, the status reply (battery) and the hourly history records, checked against what btpolld read.
 - `deploy/btpolld.service`, `deploy/btpolld.toml.example`: systemd unit and example config for a Debian-style host.
+- `deploy/rpiw/`, `docs/rpiw.md`: the host changes on the collector Pi (persistent journal, Wi-Fi power save off, the netwatch reboot timer), with install paths, rollback and what to read when it goes silent.
 
 ## Things learned
 

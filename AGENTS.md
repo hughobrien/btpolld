@@ -9,7 +9,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - **This repo is public.** No device addresses (MACs), device or room names, or locations in commits, except the device names that give each line on the dashboard its fixed colour (the user accepted those, 2026-11-28). Test fixtures are invented. The real addresses live only on the host that runs it (`/etc/btpolld.toml`).
 - Nearly read-only: read the Wave Plus's current-values characteristic; on its command characteristic `b42e2d06`, write the status query `6d` once a day and the history query `01` (with notifications on its history characteristic `b42e2fc2`) when history is wanted, and the series query `71 54 00` when the device refuses a history query as longer than it holds (the user agreed to all three, 2026-11-28). Do not send any other command without the user agreeing; never touch its `f000ffc0` service (TI firmware update, probably), and never send the commands that set its clock or flash its light. `docs/wave-plus.md` has what each command does. A SwitchBot thermometer is only listened to.
 - Dependencies: `prometheus/client_golang` (only through `promwrite`), `godbus/dbus` and `BurntSushi/toml`. Ask before adding more.
-- No HTTP server, no `/metrics`, no NixOS module or package deployment: the user wants it a simple standalone poller. `flake.nix` adds the build apps (`build`, `build-pi`).
+- No HTTP server, no `/metrics`: the user wants it a simple standalone poller. `flake.nix` exposes `packages.default` (`btpolld`), `nixosModules.default` (`btpolld`), and the build apps (`build`, `build-pi`).
 - **Dashboard: data only.** No dashed threshold or reference lines (no 0/5 C fridge line, no -18 C freezer line, no CO2/VOC/radon limits) and no decorations nobody asked for. Propose an extra in one line instead of adding it. The person who built the system knows the domain: do not explain basic facts, and read "why is X there" as a request to remove or change X.
 - **The repo's dashboard is the source; live Grafana is downstream.** Change `grafana/btpolld.json` through a PR, then overwrite the live copy (uid `btpolld`) with the whole merged file, `${DS_PROMETHEUS}` replaced by the live Prometheus datasource's uid. Never edit the live copy first, and never patch it panel by panel. Edits made there are disposable: when the user points at one, carry it into the repo and push the file; anything else on live is overwritten.
 
@@ -23,6 +23,7 @@ Pushes Bluetooth LE sensor readings with remote write, running on a Raspberry Pi
 - `internal/promwrite`: remote write 1.0 by hand, identical in all the daemons (SPDX header aside); change the copies together.
 - `grafana/btpolld.json`: importable dashboard; `internal/poll/dashboard_test.go` fails if it uses a metric btpolld does not push. Thermometers are grouped by a `kind` label set in the device's `labels` (`fridge`, `freezer` or `outside`), which picks their temperature chart; a thermometer without one goes on the Indoor chart with the Wave Plus. The Sensors now table and the humidity chart show every device. Charts are data only (no threshold lines). A device named in the fixed-colour overrides keeps its colour on every chart; other names get Grafana's palette.
 - `docs/wave-plus.md`: the Wave Plus's GATT interface as far as it is known: the commands, the status reply (battery) and the hourly history records, checked against what btpolld read.
+- `nix/module.nix`: NixOS module (`services.btpolld`); runs as its own system user with `LoadCredential` for `configFile` or a TOML generated from `settings`, optional `prometheus.enable` local remote-write target (no scrape job), and exit-status-3 BlueZ recovery.
 - `deploy/btpolld.service`, `deploy/btpolld.toml.example`: systemd unit and example config for a Debian-style host.
 - `deploy/rpiw/`, `docs/rpiw.md`: the host changes on the collector Pi (persistent journal, Wi-Fi power save off, the netwatch reboot timer), with install paths, rollback and what to read when it goes silent.
 
@@ -49,12 +50,14 @@ BlueZ sends a property only when it changes, so `bluez.Listen` first seeds itsel
 
 ## CI
 
-CI runs the lint, `go vet`, a `gofmt` check, `go test`, and `go test -race` in Nix's sandbox. When `go.mod` or `go.sum` change, update `vendorHash` in `flake.nix`: set it to `pkgs.lib.fakeHash`, push, and paste the `got: sha256-...` hash printed in the failing CI log.
+CI runs the lint, `go vet`, a `gofmt` check, `go test`, `go test -race`, and the NixOS `module` check in Nix's sandbox. When `go.mod` or `go.sum` change, update `vendorHash` in `flake.nix`: set it to `pkgs.lib.fakeHash`, push, and paste the `got: sha256-...` hash printed in the failing CI log.
 
 ## Commands
 
 ```sh
+nix build                          # build btpolld package (result/bin/btpolld)
 nix run .#build                    # build ./btpolld for the host platform
 nix run .#build-pi                 # build static ./btpolld-arm for Raspberry Pi Zero (armv6)
+nix run .#test-fast                # run ci-lint, go vet, and go test
 nix develop -c go test -race ./... # run Go race tests directly in devShell
 ```

@@ -184,6 +184,52 @@ and, folded away, signal strength. It sorts thermometers by a `kind` label:
 give each one `labels = { kind = "fridge" }` (or `"freezer"`, `"outside"`) in
 the config to put it on that chart; one without goes on Indoor.
 
+### NixOS
+
+Add `btpolld` as a flake input and import `inputs.btpolld.nixosModules.default`:
+
+```nix
+{
+  imports = [ inputs.btpolld.nixosModules.default ];
+
+  hardware.bluetooth.enable = true;
+  services.btpolld = {
+    enable = true;
+    prometheus.enable = true; # pushes to local VictoriaMetrics or Prometheus
+    settings = {
+      poll = {
+        interval = "15m";
+        device = [
+          {
+            name = "den";
+            type = "wave-plus";
+            mac = "AA:BB:CC:00:11:01";
+          }
+        ];
+      };
+      broadcast = {
+        interval = "1m";
+        device = [
+          {
+            name = "probe";
+            type = "switchbot-thermometer";
+            labels.kind = "fridge";
+            mac = "AA:BB:CC:00:11:03";
+          }
+        ];
+      };
+    };
+  };
+}
+```
+
+Values in `settings` are world-readable in the Nix store. If a push URL carries
+credentials, set `services.btpolld.configFile` instead (loaded via systemd
+`LoadCredential`, so root-only files work without loosening permissions). When
+using Prometheus, enable `--web.enable-remote-write-receiver` in
+`services.prometheus.extraFlags`. Because btpolld serves no `/metrics`, the
+module registers no scrape job.
+
 ## Example: a Pi as a remote collector
 
 Bluetooth LE reaches a few metres. The host that stores the metrics is often
